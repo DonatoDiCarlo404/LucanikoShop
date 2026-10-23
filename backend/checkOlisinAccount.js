@@ -15,12 +15,16 @@ if (useProduction) {
   console.log('🔧 MODALITÀ SVILUPPO - Connessione al database di sviluppo\n');
 }
 
-const PRODUCTION_URI = 'mongodb+srv://lucanikofood_db_user:m5Qvi9N2DsTHCgF3GZoY6zMuyr0SVEP4@lucanikoshop-production.vocyyy.mongodb.net/lucanikoshop?retryWrites=true&w=majority&appName=lucanikoshop-production';
+const PRODUCTION_URI = process.env.MONGODB_URI_PROD;
 
 const checkOlisinAccount = async () => {
   try {
     console.log('🔍 Connessione al database...\n');
     const mongoUri = useProduction ? PRODUCTION_URI : process.env.MONGODB_URI;
+    if (!mongoUri) {
+      console.error(`❌ ${useProduction ? 'MONGODB_URI_PROD' : 'MONGODB_URI'} non impostata nell'ambiente`);
+      return;
+    }
     await mongoose.connect(mongoUri);
     console.log('✅ Connesso al database\n');
 

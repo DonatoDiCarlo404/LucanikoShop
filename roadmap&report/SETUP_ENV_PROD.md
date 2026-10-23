@@ -17,7 +17,7 @@ code .env
 
 ```env
 # Stringa di connessione produzione (per script sync/backup)
-MONGODB_URI_PROD=mongodb+srv://lucanikofood_db_user:m5Qvi9N2DsTHCgF3GZoY6zMuyr0SVEP4@lucanikoshop-production.vocyyy.mongodb.net/lucanikoshop?retryWrites=true&w=majority
+MONGODB_URI_PROD=mongodb+srv://<utente>:<password>@<cluster>.mongodb.net/lucanikoshop?retryWrites=true&w=majority
 ```
 
 ### 3. Verifica che funzioni
