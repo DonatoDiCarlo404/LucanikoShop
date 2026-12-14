@@ -5,6 +5,31 @@ import { calculateMultiVendorShipping } from "../utils/shippingCalculator.js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
+// Prezzo unitario calcolato dal DB (stesse regole del modello Product).
+// FASE 1: usato SOLO per il confronto nei log, non per l'addebito.
+const getServerUnitPrice = (product, variantSku) => {
+    const basePrice = (product.hasActiveDiscount && product.discountedPrice)
+        ? product.discountedPrice
+        : product.price;
+
+    if (!variantSku) {
+        return { price: basePrice, source: 'product' };
+    }
+
+    const variant = (product.variants || []).find(v => v.sku === variantSku);
+    if (!variant) {
+        return { price: null, source: 'variant-not-found' };
+    }
+    if (variant.discountedPrice) {
+        return { price: variant.discountedPrice, source: 'variant-discounted' };
+    }
+    if (variant.price != null && variant.price > 0) {
+        return { price: variant.price, source: 'variant' };
+    }
+    // Variante senza prezzo proprio: usa il prezzo base del prodotto
+    return { price: basePrice, source: 'variant-base-price' };
+};
+
 // @desc    Crea sessione Stripe per il checkout
 // @route   POST /api/checkout/create-session
 // @access  Public (supporta guest checkout)
@@ -59,7 +84,9 @@ export const createCheckoutSession = async (req, res) => {
             
             if (!product) {
                 console.log(`❌ [CHECKOUT] Prodotto non trovato in DB: ${item._id}`);
-                return res.status(404).json({ message: `Prodotto non trovato: ${item._id}` });
+                return res.status(404).json({
+                    message: `Il prodotto "${item.name || item._id}" non è più disponibile. Rimuovilo dal carrello e riprova.`
+                });
             }
 
             // Controllo sicurezza: verifica che seller sia popolato
@@ -75,6 +102,29 @@ export const createCheckoutSession = async (req, res) => {
                 return res.status(500).json({ 
                     message: `Il prodotto "${product.name}" non ha un venditore valido associato. Contatta l'assistenza.` 
                 });
+            }
+
+            // PRICE CHECK (FASE 1, solo log): confronta il prezzo che verrà addebitato
+            // (inviato dal client) con quello calcolato dal DB. Non modifica nulla.
+            try {
+                const clientPrice = Number((item.hasActiveDiscount && item.discountedPrice)
+                    ? item.discountedPrice
+                    : item.price || 0);
+                const { price: serverPrice, source } = getServerUnitPrice(product, item.selectedVariantSku);
+
+                if (serverPrice == null || Math.abs(clientPrice - Number(serverPrice)) > 0.009) {
+                    console.warn('⚠️ [PRICE CHECK] Prezzo client diverso dal DB:', JSON.stringify({
+                        productId: String(product._id),
+                        productName: product.name,
+                        variantSku: item.selectedVariantSku || null,
+                        clientPrice,
+                        serverPrice,
+                        source,
+                        quantity: item.quantity
+                    }));
+                }
+            } catch (priceCheckError) {
+                console.error('⚠️ [PRICE CHECK] Errore controllo prezzo (ignorato):', priceCheckError.message);
             }
 
             const vendorId = product.seller._id.toString();

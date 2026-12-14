@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback } 
 import PropTypes from 'prop-types';
 import { useAuth } from './authContext';
 import { toast } from 'react-toastify';
+import { API_URL } from '../services/api';
 
 const CartContext = createContext();
 
@@ -121,6 +122,32 @@ export const CartProvider = ({ children }) => {
     }
   };
 
+  // Verifica che i prodotti del carrello salvato esistano ancora nel catalogo.
+  // Rimuove SOLO i prodotti per cui il server risponde 404: con errori di rete
+  // o del server il carrello resta invariato.
+  const removeUnavailableProducts = async (items) => {
+    const ids = [...new Set(items.map(item => item._id).filter(Boolean))];
+    if (ids.length === 0) return;
+
+    const results = await Promise.all(ids.map(async (id) => {
+      try {
+        const res = await fetch(`${API_URL}/products/${id}`);
+        return res.status === 404 ? id : null;
+      } catch {
+        return null;
+      }
+    }));
+
+    const missingIds = new Set(results.filter(Boolean));
+    if (missingIds.size === 0) return;
+
+    console.warn(`⚠️ [CartContext] Rimossi ${missingIds.size} prodotti non più disponibili:`, [...missingIds]);
+    setCartItems(prev => prev.filter(item => !missingIds.has(item._id)));
+    toast.info('Alcuni prodotti nel carrello non sono più disponibili e sono stati rimossi.', {
+      autoClose: 6000
+    });
+  };
+
   // Carica carrello da localStorage all'avvio o quando l'utente cambia
   useEffect(() => {
     try {
@@ -145,6 +172,7 @@ export const CartProvider = ({ children }) => {
           } else {
             setCartItems(parsedCart);
           }
+          removeUnavailableProducts(parsedCart);
         } else {
           console.warn('⚠️ [CartContext] Dati carrello non validi, reset carrello');
           setCartItems([]);

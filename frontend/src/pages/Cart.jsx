@@ -364,7 +364,7 @@ const Cart = () => {
       window.location.href = url;
     } catch (error) {
       console.error('Errore durante il checkout:', error);
-      toast.error('Errore durante il checkout. Riprova.');
+      toast.error(error?.message ? `Errore durante il checkout: ${error.message}` : 'Errore durante il checkout. Riprova.');
       setIsCheckingOut(false);
     }
   };
